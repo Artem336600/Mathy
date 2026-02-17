@@ -1,0 +1,777 @@
+openapi: 3.1.0
+info:
+  title: Math Trainer API
+  version: 1.0.0
+  description: API for the Math Trainer Telegram Mini App
+  contact:
+    name: API Support
+    email: support@example.com
+servers:
+  - url: http://localhost:8000
+    description: Local Development Server
+tags:
+  - name: Auth
+    description: Authentication endpoints
+  - name: Users
+    description: User management and profile
+  - name: Topics
+    description: Educational content and topics
+  - name: Sessions
+    description: Learning sessions (Sprint, Training)
+  - name: Admin
+    description: Administrative endpoints
+
+paths:
+  # ============================================================================
+  # AUTH - (Simplification for Bot-to-API communication)
+  # ============================================================================
+  # Since the Bot is the client, it can likely use a static Admin Token or 
+  # simulate user login via Telegram ID.
+  
+  /auth/login:
+    post:
+      summary: Login via Telegram ID
+      description: Simplified login for Bot to get User Token
+      tags: [Auth]
+      operationId: login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [telegram_id]
+              properties:
+                telegram_id:
+                  type: integer
+      responses:
+        '200':
+          description: Authentication successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  # ============================================================================
+  # USERS
+  # ============================================================================
+  /users/me:
+    get:
+      summary: Get current user profile
+      description: Returns the profile information of the currently authenticated user.
+      operationId: get_current_user
+      tags: [Users]
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: User profile details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    patch:
+      summary: Update user settings
+      description: Update user profile fields (first_name, last_name).
+      operationId: update_user
+      tags: [Users]
+      security:
+        - BearerAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserUpdate'
+      responses:
+        '200':
+          description: Updated user profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /users/me/mistakes:
+    get:
+      summary: Get list of past mistakes
+      description: Returns a list of tasks that the user answered incorrectly.
+      operationId: get_user_mistakes
+      tags: [Users]
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: List of failed tasks
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Task'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  # ============================================================================
+  # TOPICS & CONTENT
+  # ============================================================================
+  /topics:
+    get:
+      summary: List all topics
+      description: Get a list of available topics, optionally filtered by parent_id.
+      operationId: list_topics
+      tags: [Topics]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: parent_id
+          in: query
+          schema:
+            type: integer
+          description: Filter by parent topic ID
+      responses:
+        '200':
+          description: List of topics
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Topic'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /topics/{id}:
+    get:
+      summary: Get topic details
+      description: Returns topic details including theory content.
+      operationId: get_topic_details
+      tags: [Topics]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Topic details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TopicDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  # ============================================================================
+  # SESSIONS (Sprint, Training)
+  # ============================================================================
+  /sessions:
+    post:
+      summary: Start a new learning session
+      description: Initialize a new session (Sprint, Training, or Exam).
+      operationId: create_session
+      tags: [Sessions]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SessionCreate'
+      responses:
+        '201':
+          description: Session created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /sessions/{id}/next-task:
+    get:
+      summary: Get the next task in the session
+      description: Retrieve the next task to solve in the active session.
+      operationId: get_next_task
+      tags: [Sessions]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Next task to solve
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '204':
+          description: No more tasks (session finished or waiting for generation)
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /sessions/{id}/submit:
+    post:
+      summary: Submit an answer for a task
+      description: Submit an answer and get immediate feedback.
+      operationId: submit_answer
+      tags: [Sessions]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubmitAnswer'
+      responses:
+        '200':
+          description: Answer result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/submitResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /sessions/{id}/finish:
+    post:
+      summary: Finish session manually
+      description: Explicitly finish the session and calculate results.
+      operationId: finish_session
+      tags: [Sessions]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Session finished
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /sessions/{id}/result:
+    get:
+      summary: Get session results
+      description: Retrieve the final score and statistics for a session.
+      operationId: get_session_results
+      tags: [Sessions]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Session summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  # ============================================================================
+  # ADMIN
+  # ============================================================================
+  /admin/topics:
+    post:
+      summary: Create a new topic
+      description: Create a new educational topic.
+      operationId: create_topic
+      tags: [Admin]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TopicCreate'
+      responses:
+        '201':
+          description: Topic created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Topic'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /admin/tasks:
+    post:
+      summary: Create tasks (single or bulk)
+      description: Create multiple tasks for a topic.
+      operationId: create_tasks_bulk
+      tags: [Admin]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskCreateBatch'
+      responses:
+        '201':
+          description: Tasks created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  count:
+                    type: integer
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  
+  /admin/users:
+    get:
+      summary: List/search users
+      description: Search for users by query string.
+      operationId: admin_list_users
+      tags: [Admin]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: query
+          in: query
+          schema:
+            type: string
+          description: Search by username or name
+      responses:
+        '200':
+          description: List of users
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/UserAdminView'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /admin/broadcast:
+    post:
+      summary: Send broadcast message
+      description: Send a message to all users.
+      operationId: send_broadcast
+      tags: [Admin]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message]
+              properties:
+                message:
+                  type: string
+                image_url:
+                  type: string
+                button_url:
+                  type: string
+                button_text:
+                  type: string
+      responses:
+        '200':
+          description: Broadcast sent
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sent_count:
+                    type: integer
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  responses:
+    Unauthorized:
+      description: Unauthorized
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: Forbidden (Admin only)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    BadRequest:
+      description: Bad Request (Validation Error)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    InternalServerError:
+      description: Internal Server Error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
+  schemas:
+    # --- Shared ---
+    Error:
+      type: object
+      properties:
+        code:
+          type: integer
+        message:
+          type: string
+        details:
+          type: object
+
+    # --- Auth ---
+    AuthResponse:
+      type: object
+      properties:
+        access_token:
+          type: string
+        token_type:
+          type: string
+          example: bearer
+        user:
+          $ref: '#/components/schemas/User'
+
+    # --- User ---
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+        telegram_id:
+          type: integer
+        username:
+          type: string
+          nullable: true
+        first_name:
+          type: string
+        last_name:
+          type: string
+          nullable: true
+        role:
+          type: string
+          enum: [user, admin]
+        level:
+          type: integer
+          example: 1
+        xp:
+          type: integer
+          example: 0
+        streak_days:
+          type: integer
+          example: 0
+        is_premium:
+          type: boolean
+          default: false
+
+    UserUpdate:
+      type: object
+      properties:
+        first_name:
+          type: string
+        last_name:
+          type: string
+
+    UserAdminView:
+      allOf:
+        - $ref: '#/components/schemas/User'
+        - type: object
+          properties:
+            created_at:
+              type: string
+              format: date-time
+            last_active:
+              type: string
+              format: date-time
+            is_banned:
+              type: boolean
+
+    # --- Topic ---
+    Topic:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        description:
+          type: string
+          nullable: true
+        parent_id:
+          type: integer
+          nullable: true
+        is_leaf:
+          type: boolean
+          description: True if this topic contains tasks directly
+        task_count:
+          type: integer
+          description: Total available tasks in this topic
+
+    TopicDetail:
+      allOf:
+        - $ref: '#/components/schemas/Topic'
+        - type: object
+          properties:
+            theory_content:
+              type: string
+              description: Markdown content for theory
+            subtopics:
+              type: array
+              items:
+                $ref: '#/components/schemas/Topic'
+
+    TopicCreate:
+      type: object
+      required: [title]
+      properties:
+        title:
+          type: string
+        description:
+          type: string
+        parent_id:
+          type: integer
+        theory_content:
+          type: string
+
+    # --- Task ---
+    Task:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        topic_id:
+          type: integer
+        difficulty:
+          type: string
+          enum: [easy, medium, hard, hardcore]
+        question_text:
+          type: string
+        image_url:
+          type: string
+          nullable: true
+        options:
+          type: array
+          items:
+            type: string
+          description: Optional for multiple choice
+        # Answer is NOT included in the Task object sent to client for solving
+
+    TaskCreateBatch:
+      type: object
+      properties:
+        topic_id:
+          type: integer
+        tasks:
+          type: array
+          items:
+            type: object
+            required: [question_text, answer]
+            properties:
+              question_text:
+                type: string
+              answer:
+                type: string
+              solution_text:
+                type: string
+              difficulty:
+                type: string
+                enum: [easy, medium, hard]
+
+    # --- Session ---
+    Session:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum: [sprint, training, exam]
+        status:
+          type: string
+          enum: [active, finished, abandoned]
+        created_at:
+          type: string
+          format: date-time
+        current_task_index:
+          type: integer
+        total_tasks:
+          type: integer
+          description: Null for endless training
+
+    SessionCreate:
+      type: object
+      required: [type]
+      properties:
+        type:
+          type: string
+          enum: [sprint, training, exam, mistakes]
+        topic_ids:
+          type: array
+          items:
+            type: integer
+          description: Required for training/exam
+        difficulty:
+          type: string
+          enum: [easy, medium, hard, mixed]
+
+    SubmitAnswer:
+      type: object
+      required: [answer]
+      properties:
+        task_id:
+          type: string
+          format: uuid
+        answer:
+          type: string
+
+    submitResult:
+      type: object
+      properties:
+        is_correct:
+          type: boolean
+        correct_answer:
+          type: string
+          description: Shown if incorrect
+        solution_text:
+          type: string
+        xp_gained:
+          type: integer
+
+    SessionResult:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        score:
+          type: integer
+        total_attempted:
+          type: integer
+        correct_count:
+          type: integer
+        xp_earned:
+          type: integer
+        mistakes:
+          type: array
+          items:
+            type: object
+            properties:
+              task:
+                $ref: '#/components/schemas/Task'
+              user_answer:
+                type: string
+              correct_answer:
+                type: string
+
